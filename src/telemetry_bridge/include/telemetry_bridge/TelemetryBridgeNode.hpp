@@ -2,6 +2,7 @@
 
 #include "telemetry_bridge/TelemetryDriver.hpp"
 
+#include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <robot_interfaces/msg/thickness_reading.hpp>
 
@@ -25,6 +26,7 @@ class TelemetryBridgeNode final : public rclcpp::Node
 
     std::unique_ptr<TelemetryDriver> _driver;
     TelemetryStatus _last_status;
+    rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr _status_publisher;
     rclcpp::Subscription<robot_interfaces::msg::ThicknessReading>::SharedPtr
         _thickness_subscription;
     rclcpp::TimerBase::SharedPtr _stm_link_timer;

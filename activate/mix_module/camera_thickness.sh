@@ -5,11 +5,12 @@ cd "${project_root}"
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   cat <<'HELP'
 用法: bash activate/mix_module/camera_thickness.sh [video_bitrate_kbps:=6000]
-      [video_device_path:=/dev/video0] [thickness_device_path:=/dev/ttyACM0]
+      [video_device_path:=/dev/video-rgb] [thickness_device_path:=/dev/ttyACM0]
       [thickness_baud_rate:=115200] [telemetry_enabled:=true|false]
       [telemetry_device_path:=/dev/ttyTHS0] [telemetry_baud_rate:=115200]
+      [cboard_enabled:=true|false] [cboard_ready_timeout_ms:=300]
 视频参数加 video_ 前缀；测厚设备/波特率参数加 thickness_ 前缀。
-默认同时启动视频、测厚和数传，manager 默认持续发布有效新读数。
+默认同时启动视频、测厚和数传，C 板就绪后转发有效新读数。
 默认视频 6000 kbit/s，测厚 /dev/ttyACM0、115200；无需填写参数即可启动。
 先关闭旧视频；旧测厚若在运行则报错，不重复占用串口。Ctrl+C 停止本次两组节点。
 HELP
@@ -21,7 +22,7 @@ for argument in "$@"; do
   case "${argument}" in
     video_*) video_arguments+=("${argument}") ;;
     thickness_device_path:=*|thickness_baud_rate:=*) thickness_arguments+=("${argument}") ;;
-    telemetry_*) thickness_arguments+=("${argument}") ;;
+    telemetry_*|cboard_*) thickness_arguments+=("${argument}") ;;
     *) echo "不支持的参数: ${argument}；使用 --help 查看用法。" >&2; exit 2 ;;
   esac
 done

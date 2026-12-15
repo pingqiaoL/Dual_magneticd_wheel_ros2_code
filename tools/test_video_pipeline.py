@@ -32,8 +32,13 @@ def main():
     logs = Path("/workspace/log/video_20261019")
     logs.mkdir(parents=True, exist_ok=True)
     mode = "hardware" if arguments.hardware else "synthetic"
-    width, height, fps = (1920, 1080, 30) if arguments.hardware else (320, 240, 15)
-    capture_fps = 60 if arguments.hardware else fps
+    width, height, fps = (1280, 720, 15) if arguments.hardware else (320, 240, 15)
+    launch_arguments = ["source_mode:=camera"]
+    if not arguments.hardware:
+        launch_arguments = [
+            "source_mode:=test", f"width:={width}", f"height:={height}",
+            f"frame_rate:={fps}", f"capture_frame_rate:={fps}",
+        ]
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -47,8 +52,7 @@ def main():
     handle = open(logs / f"{mode}_launch.log", "w")
     process = subprocess.Popen([
         "ros2", "launch", "video_streamer_transmission", "video.launch.xml",
-        f"source_mode:={'camera' if arguments.hardware else 'test'}",
-        f"width:={width}", f"height:={height}", f"frame_rate:={fps}", f"capture_frame_rate:={capture_fps}",
+        *launch_arguments,
         f"rtsp_port:={port}"], stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
 
     def receive_status(message):

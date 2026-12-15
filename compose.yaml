@@ -10,10 +10,12 @@ services:
         USER_GID: ${ROBOT_GID:-1000}
     network_mode: host
     devices:
-      - /dev/video0:/dev/video0
+#      - /dev/gemini335-rgb:/dev/video-rgb
       - /dev/ttyACM0:/dev/ttyACM0
       # 达妙载板串口1：模组 TX203/RX205，对应当前镜像 ttyTHS0。
       - /dev/ttyTHS0:/dev/ttyTHS0
+      # 达妙载板串口 0，C 板就绪状态，宿主机 UART0 须已启用。
+      - /dev/ttyTHS1:/dev/ttyTHS1
     init: true
     stdin_open: true
     tty: true

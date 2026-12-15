@@ -1,0 +1,10 @@
+services:
+  runtime:
+    command:
+      - bash
+      - /workspace/activate/robot.sh
+      - video_input_format:=MJPEG
+      - video_width:=1280
+      - video_height:=720
+      - video_capture_frame_rate:=15
+      - video_frame_rate:=15

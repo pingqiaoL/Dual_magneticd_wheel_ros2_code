@@ -364,6 +364,10 @@ void TelemetryDriver::read_available()
             {
                 continue;
             }
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                _status.last_peer_frame = SteadyClock::now();
+            }
             if (message.message_id == 4)
             {
                 enqueue_control(RemoteProtocol::ping_reply(0, message));
@@ -455,6 +459,7 @@ void TelemetryDriver::handle_disconnect(const std::string &reason)
         ++_status.io_errors;
         _status.last_error = reason;
         _status.port_open = false;
+        _status.last_peer_frame.reset();
     }
     discard_pending();
     _protocol.reset();

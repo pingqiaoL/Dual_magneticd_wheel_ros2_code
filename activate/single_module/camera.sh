@@ -3,10 +3,11 @@ set -Eeuo pipefail
 project_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "${project_root}"
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  echo '用法: bash activate/single_module/camera.sh [video_source_mode:=camera|test] [video_device_path:=/dev/video0]'
-  echo '      [video_input_format:=MJPEG|YUYV|H264] [video_width:=1920] [video_height:=1080]'
-  echo '      [video_capture_frame_rate:=60] [video_frame_rate:=30] [video_keyframe_interval_frames:=10] [video_bitrate_kbps:=6000] [video_rtsp_port:=8554]'
-  echo '宿主机/容器自适应。默认实际摄像头；测试图像必须显式指定 video_source_mode:=test。'
+  echo '用法: bash activate/single_module/camera.sh [video_source_mode:=camera|test] [video_device_path:=/dev/video-rgb]'
+  echo '      [video_input_format:=MJPEG|YUYV|H264] [video_width:=1280] [video_height:=720]'
+  echo '      [video_capture_frame_rate:=15] [video_frame_rate:=15] [video_keyframe_interval_frames:=10] [video_bitrate_kbps:=6000] [video_rtsp_port:=8554]'
+  echo '宿主机/容器自适应。默认 Gemini 335 彩色流；测试图像必须显式指定 video_source_mode:=test。'
+  echo '默认规格按摄像头枚举选择 720p30，否则使用 720p15；显式传采集规格可关闭自动选择。'
   echo '再次运行会先停止本工程旧的视频 launch，再按本次参数重新启动。'
   exit 0
 fi
@@ -23,6 +24,35 @@ for argument in "$@"; do
     *) echo "不支持的参数: ${argument}" >&2; exit 2 ;;
   esac
 done
+# 只为默认摄像头模式自动选帧率；显式指定采集规格时直接使用传入参数。
+default_capture_profile=true
+for argument in "$@"; do
+  case "${argument}" in
+    source_mode:=test|device_path:=*|input_format:=*|width:=*|height:=*|frame_rate:=*|capture_frame_rate:=*)
+      default_capture_profile=false ;;
+  esac
+done
+
+# ENUM_FRAMEINTERVALS 只查询设备当前 USB 模式支持的帧率。
+# Docker 启动时会按当前 /dev/gemini335-rgb 重新映射设备。
+if [[ ${default_capture_profile} == true ]]; then
+  probe_device=/dev/gemini335-rgb
+  if [[ -f /.dockerenv || -f /run/.containerenv ]]; then
+    probe_device=/dev/video-rgb
+  fi
+  if LC_ALL=C v4l2-ctl --device "${probe_device}" --list-formats-ext 2>/dev/null |
+    awk '
+      /^[[:space:]]*\[[0-9]+\]:/ { mjpeg = ($0 ~ /\047MJPG\047/); mode = 0 }
+      /Size:/ { mode = mjpeg && ($0 ~ /Discrete 1280x720[[:space:]]*$/) }
+      mode && /\(30\.000 fps\)/ { has_30_fps = 1 }
+      END { exit !has_30_fps }
+    '; then
+    # 先加默认参数，后面的显式码率和 GOP 仍可覆盖它们。
+    set -- capture_frame_rate:=30 frame_rate:=30 bitrate_kbps:=4000 keyframe_interval_frames:=15 "$@"
+    echo '视频自动选择 MJPEG 1280x720@30，H.264 默认 4000 kbit/s、GOP 15。'
+  fi
+fi
+
 mkdir -p log
 # 串行处理重启，避免两个终端同时停止和启动视频。
 exec 8>log/.video-restart.lock

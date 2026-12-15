@@ -1,8 +1,8 @@
 # 模块运行与测试
 
-适用环境：Orin Nano + `robot_ros2_dev` 容器。更新日期：2026-10-20。
+适用环境：Orin Nano + `robot_ros2_dev` 容器。更新日期：2026-12-08。
 
-本页集中维护运行步骤；参数定义见 [启动说明](../activate/README.md)，代码结构见 [代码目录](architecture/代码目录.md)。
+本页集中维护运行步骤；参数定义见 [启动说明](../activate/README.md)，代码结构见 [系统架构](architecture/系统架构.md)。
 
 ## 1. 进入容器
 
@@ -18,27 +18,31 @@ cd /workspace
 
 ## 2. 测厚及数传
 
+联机模式先按[启动说明](../activate/README.md)运行 Agent。已有整机占用设备时，直接观察现有节点和话题。
+
 ```bash
 bash /workspace/activate/single_module/thickness.sh
 ```
 
-正常现象：采集、manager、数传三个节点启动；仪器连接状态、序列号和错误计数通过 `ros2 topic echo /thickness/status` 查看。探头产生有效新测量时，终端打印 `seq`、`value` 和 `um`，数传 `written` 计数随发送增加。无新测量时不重发最后一个厚度值；心跳与状态仍可持续发送。
+正常现象：采集、manager、数传三个节点启动；仪器连接状态、序列号和错误计数通过 `ros2 topic echo /thickness/status` 查看。C 板就绪且探头产生有效新测量时，终端打印 `seq`、`value` 和 `um`，数传 `written` 计数随发送增加。无新测量时不重发最后一个厚度值；心跳与状态仍可持续发送。
 
 只验证测厚读取：
 
 ```bash
-bash /workspace/activate/single_module/thickness.sh telemetry_enabled:=false
+bash /workspace/activate/single_module/thickness.sh telemetry_enabled:=false cboard_enabled:=false
 ```
 
 以上两种方式选择一种。按 Ctrl+C 停止。串口应答只证明通信，厚度精度需使用校准片另行验证；完整无线接收需在安卓端核对。
 
 ## 3. 摄像头及视频传输
 
+首次接入 Gemini 335 时，按 [视频联调](guides/摄像头与视频联调.md) 安装设备规则并重建开发容器。
+
 ```bash
 bash /workspace/activate/single_module/camera.sh
 ```
 
-正常现象：`camera_capture_node` 与 `video_streamer_node` 加载成功，日志出现设备、分辨率和 `RTSP :8554/live`。客户端未连接时不编码；连接后才开始视频传输。
+正常现象：`camera_capture_node` 与 `video_streamer_node` 加载成功，日志出现 `/dev/video-rgb`、自动或显式选择的 MJPEG 档位和默认 `RTSP :8554/live`。客户端未连接时不编码；连接后才开始视频传输。
 
 在宿主机用 `ip -br address show eth0` 确认当前图传网络地址，遥控端使用：
 
@@ -131,39 +135,8 @@ python3 -c 'import cv2, cv_bridge; print(cv2.__version__)'
 
 ## 6. 帧率与延迟的比较
 
-查看器显示的是原始 ROS 图像接收帧率；遥控画面的帧率应从安卓解码/渲染统计中获取。30 FPS 不代表延迟小。
+查看器显示的是原始 ROS 图像接收帧率；遥控画面的帧率应从安卓解码/渲染统计中获取。帧率和端到端延迟需要分别测量。
 
 测端到端延迟：摄像头拍摄毫秒计时器，用同一张照片拍下真实计时器和遥控屏幕，计算 `真实时间 − 画面中的时间`，连续采样并记录平均值、最大值。NoMachine 自身会引入显示延迟，因此 OpenCV 窗口与遥控屏幕的差值只能用于相对比较。
 
 Nano 内部分段计时、CV 队列对照和编码测试统一放在 [camera_delay_test](../test/camera_delay_test/README.md)，实测结论见 [测试报告](../test/camera_delay_test/REPORT.md)。
-
-## 2026-10-23 正式视频配置与验证
-
-默认1080p采集60 FPS、编码30 FPS；不支持60 FPS的摄像头使用 `video_capture_frame_rate:=30`。接口分为 `/camera/image_yuv`（I420、编码）和 `/camera/image_raw`（BGR、原图查看），查看器仍订阅后者，不重复打开设备。
-
-```bash
-# 宿主机
-docker start robot_ros2_dev
-docker exec -it robot_ros2_dev bash
-# 容器内（单模块 / 组合 / 总入口任选一个）
-bash /workspace/activate/single_module/camera.sh
-bash /workspace/activate/mix_module/camera_thickness.sh
-bash /workspace/activate/robot.sh
-# 停止相机和视频
-bash /workspace/activate/internal/stop_video.sh
-```
-
-原图窗口请在机载实屏或NoMachine桌面按本文已有图形授权流程进入容器，再执行 `python3 /workspace/tools/view_raw_image.py`。NoMachine自身的桌面传输会增加观察延迟，测真值使用实屏同框计时器。
-
-有限回归测试（自动退出并释放自己的视频进程；执行前关闭其他视频）：
-
-```bash
-source /opt/ros/jazzy/setup.bash
-source /workspace/install/setup.bash
-cd /workspace
-colcon test --packages-select camera_driver --event-handlers console_direct+
-python3 tools/test_video_pipeline.py
-python3 tools/test_video_pipeline.py --hardware
-```
-
-测试报告写入 `log/video_20261019/`（沿用原测试目录名），本次结果日期和限制记录在当天开发文档。

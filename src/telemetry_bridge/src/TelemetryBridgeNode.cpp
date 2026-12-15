@@ -33,6 +33,8 @@ TelemetryBridgeNode::TelemetryBridgeNode() : Node("telemetry_bridge_node")
         [this](const robot_interfaces::msg::ThicknessReading &thick_data)
         { send_thickness(thick_data); });
     _stm_link_timer = create_wall_timer(std::chrono::seconds(1), [this] { report_stm_link(); });
+    _status_publisher =
+        create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/telemetry/status", 1);
     _status_timer = create_wall_timer(std::chrono::seconds(1), [this] { report_status(); });
     RCLCPP_INFO(get_logger(), "MK32 数传节点: %s %u 8N1, MAVLink 2, 地址 1/191",
                 config.device_path.c_str(), config.baud_rate);
@@ -77,6 +79,36 @@ void TelemetryBridgeNode::report_status()
                     status.last_error.c_str());
     }
     _last_status = status;
+
+    diagnostic_msgs::msg::DiagnosticArray message;
+    message.header.stamp = now();
+    diagnostic_msgs::msg::DiagnosticStatus entry;
+    entry.name = "telemetry_bridge";
+    entry.hardware_id = "mk32";
+    entry.level = status.port_open ? entry.OK : entry.WARN;
+    entry.message = status.port_open ? "PORT_OPEN" : "PORT_CLOSED";
+    const char *peer_state = "UNOBSERVED";
+    if (status.last_peer_frame)
+    {
+        const auto age = robot_common::clock::SteadyClock::now() - *status.last_peer_frame;
+        peer_state = age < std::chrono::seconds(3) ? "RECENT_FRAME" : "STALE";
+    }
+    const auto add_value = [&entry](const std::string &key, const std::string &value)
+    {
+        diagnostic_msgs::msg::KeyValue item;
+        item.key = key;
+        item.value = value;
+        entry.values.push_back(item);
+    };
+    add_value("port_open", status.port_open ? "true" : "false");
+    add_value("peer_state", peer_state);
+    add_value("written_telemetry", std::to_string(status.written_telemetry));
+    add_value("discarded_telemetry", std::to_string(status.discarded_telemetry));
+    add_value("queued_frames", std::to_string(status.queued_frames));
+    add_value("io_errors", std::to_string(status.io_errors));
+    add_value("last_error", status.last_error);
+    message.status.push_back(entry);
+    _status_publisher->publish(message);
 }
 
 } // namespace telemetry_bridge

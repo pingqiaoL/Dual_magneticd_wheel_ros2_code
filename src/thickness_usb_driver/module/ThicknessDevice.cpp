@@ -9,7 +9,7 @@ namespace
 {
 constexpr int MAX_READ_ATTEMPTS_PER_CYCLE = 8;
 constexpr std::size_t READ_BUFFER_BYTES = 1024;
-}
+} // namespace
 
 ThicknessDevice::ThicknessDevice(ThicknessDeviceConfig config)
     : _config(std::move(config)), _serial_port(_config.device_path, _config.baud_rate)
@@ -81,8 +81,7 @@ void ThicknessDevice::read_available(std::vector<DecodedMeasurement> &measuremen
     std::uint8_t read_buffer[READ_BUFFER_BYTES];
     for (int read_attempt = 0; read_attempt < MAX_READ_ATTEMPTS_PER_CYCLE; ++read_attempt)
     {
-        const ssize_t bytes_read =
-            _serial_port.read_bytes(read_buffer, sizeof(read_buffer), 0);
+        const ssize_t bytes_read = _serial_port.read_bytes(read_buffer, sizeof(read_buffer), 0);
         if (bytes_read < 0)
         {
             handle_disconnect(_serial_port.last_error());
@@ -110,8 +109,7 @@ void ThicknessDevice::send_periodic_requests(SteadyClock::time_point current_tim
         robot_common::clock::elapsed_time_ms(current_time, _last_discovery_time);
     const auto heartbeat_age_ms =
         robot_common::clock::elapsed_time_ms(current_time, _last_heartbeat_time);
-    const auto query_age_ms =
-        robot_common::clock::elapsed_time_ms(current_time, _last_query_time);
+    const auto query_age_ms = robot_common::clock::elapsed_time_ms(current_time, _last_query_time);
     const bool is_response_timed_out = response_age_ms > _config.online_timeout_ms;
     const bool should_discover_device = !_is_identity_known || is_response_timed_out;
 
@@ -139,15 +137,47 @@ void ThicknessDevice::send_periodic_requests(SteadyClock::time_point current_tim
         (void)send_request(MessageType::STATE_QUERY, _device_serial_number);
     }
 }
-
+//组装请求，交给 SerialPort::write_bytes()
 bool ThicknessDevice::send_request(
     MessageType message_type,
     const std::array<std::uint8_t, THICKNESS_SERIAL_NUMBER_BYTES> &serial_number)
 {
+    const char *request_name = "OTHER";
+    switch (message_type)
+    {
+        case MessageType::BROADCAST:
+            request_name = "BROADCAST";
+            break;
+        case MessageType::HEARTBEAT:
+            request_name = "HEARTBEAT";
+            break;
+        case MessageType::STATE_QUERY:
+            request_name = "STATE_QUERY";
+            break;
+        default:
+            break;
+    }
+
     const auto request_bytes = ThicknessProtocol::build_request(message_type, serial_number);
+
+    std::fprintf(stderr, "[thickness_tx] begin type=%s expected=%zu timeout_ms=%d\n", request_name,
+                 request_bytes.size(), _config.write_timeout_ms);
+    std::fflush(stderr);
+
+    const auto write_start = std::chrono::steady_clock::now();
     const ssize_t bytes_written = _serial_port.write_bytes(
         request_bytes.data(), request_bytes.size(), _config.write_timeout_ms);
-    if (bytes_written != static_cast<ssize_t>(request_bytes.size()))
+    const double elapsed_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start)
+            .count();
+
+    const bool write_complete = bytes_written == static_cast<ssize_t>(request_bytes.size());
+    std::fprintf(stderr, "[thickness_tx] end type=%s written=%zd/%zu elapsed_ms=%.1f error=%s\n",
+                 request_name, bytes_written, request_bytes.size(), elapsed_ms,
+                 write_complete ? "-" : _serial_port.last_error().c_str());
+    std::fflush(stderr);
+
+    if (!write_complete)
     {
         handle_disconnect("request write incomplete: " + _serial_port.last_error());
         return false;
@@ -173,10 +203,9 @@ void ThicknessDevice::handle_frame(const ThicknessFrame &frame,
     }
 
     const bool is_identity_response =
-        frame.function_code == 2 &&
-        ((frame.category_code == 0xFF && frame.payload.size() == 25) ||
-         (frame.category_code == 1 && frame.payload.size() == 12) ||
-         (frame.category_code == 2 && frame.payload.size() == 20));
+        frame.function_code == 2 && ((frame.category_code == 0xFF && frame.payload.size() == 25) ||
+                                     (frame.category_code == 1 && frame.payload.size() == 12) ||
+                                     (frame.category_code == 2 && frame.payload.size() == 20));
     if (is_identity_response)
     {
         _is_identity_known = true;

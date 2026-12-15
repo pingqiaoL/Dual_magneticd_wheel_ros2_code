@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Gemini 335 RGB device
+
+[Path]
+PathExists=/dev/gemini335-rgb
+Unit=robot-video.service
+
+[Install]
+WantedBy=multi-user.target

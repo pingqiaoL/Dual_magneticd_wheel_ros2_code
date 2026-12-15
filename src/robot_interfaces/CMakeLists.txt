@@ -7,7 +7,14 @@ find_package(builtin_interfaces REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ThicknessReading.msg"
+  "msg/MeasurementReady.msg"
+  "msg/ThicknessControlStatus.msg"
+  "msg/InputRc.msg"
+  "msg/ManualControl.msg"
+  "msg/ManualControlSwitches.msg"
+  "msg/FailsafeStatus.msg"
   "msg/ThicknessStatus.msg"
+  "msg/ActuatorArmed.msg"
   DEPENDENCIES builtin_interfaces
 )
 

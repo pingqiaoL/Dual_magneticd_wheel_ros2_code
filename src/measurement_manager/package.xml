@@ -8,6 +8,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>robot_interfaces</depend>
+  <depend>robot_common</depend>
   <exec_depend>telemetry_bridge</exec_depend>
   <exec_depend>thickness_usb_driver</exec_depend>
   <exec_depend>launch</exec_depend>

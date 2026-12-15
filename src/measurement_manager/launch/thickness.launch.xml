@@ -9,6 +9,9 @@
   <arg name="telemetry_device_path" default="/dev/ttyTHS0" description="达妙载板串口1的数传路径" />
   <arg name="telemetry_baud_rate" default="115200" description="数传串口波特率" />
 
+  <arg name="cboard_enabled" default="true" description="测厚转发是否等待 C 板就绪" />
+  <arg name="cboard_ready_timeout_ms" default="300" description="C 板 DDS 状态过期时间，单位 ms" />
+
   <!-- ROS 适配节点：设备打开、协议和重连由其内部 ThicknessDevice 处理。 -->
   <node pkg="thickness_usb_driver" exec="thickness_node"
         name="thickness_node" output="screen">
@@ -18,7 +21,10 @@
 
   <!-- 处理节点：本文件仅启动进程，订阅回调的打印逻辑在 C++ 中实现。 -->
   <node pkg="measurement_manager" exec="measurement_manager_node"
-        name="measurement_manager_node" output="screen" />
+        name="measurement_manager_node" output="screen">
+    <param name="use_cboard_ready" value="$(var cboard_enabled)" />
+    <param name="cboard_ready_timeout_ms" value="$(var cboard_ready_timeout_ms)" />
+  </node>
 
   <node if="$(var telemetry_enabled)" pkg="telemetry_bridge" exec="telemetry_bridge_node"
         name="telemetry_bridge_node" output="screen">

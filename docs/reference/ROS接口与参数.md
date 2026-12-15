@@ -1,8 +1,8 @@
 # ROS 接口与参数参考
 
 文档状态：现行
-适用版本：2026-10-21 工作区修改
-更新日期：2026-10-21
+适用版本：当前工作树
+更新日期：2026-12-08
 
 ## 节点启动参数
 
@@ -24,6 +24,12 @@ XML launch 额外参数 `telemetry_enabled` 默认 false，控制是否启动数
 | /thickness/reading | ThicknessReading | 采集 → manager | Reliable / Volatile / KeepLast64 |
 | /thickness/status | ThicknessStatus | 采集 → 诊断工具 | Reliable / Volatile / KeepLast1 |
 | /measurement/thickness | ThicknessReading | manager → 数传 | Reliable / Volatile / KeepLast64 |
+| /cboard/thickness_control_status | ThicknessControlStatus | XRCE Agent → manager 与监视器 | BestEffort / Volatile / KeepLast1 |
+| /telemetry/status | diagnostic_msgs/msg/DiagnosticArray | 数传 → 监视器 | Reliable / Volatile / KeepLast1，1 Hz |
+| /cboard/input_rc | InputRc | C 板 SBUS 通道、丢帧与失控 | BestEffort / Volatile / KeepLast1 |
+| /cboard/manual_control | ManualControl | C 板归一化摇杆与有效标志 | BestEffort / Volatile / KeepLast1 |
+| /cboard/manual_control_switches | ManualControlSwitches | C 板十二路开关与有效标志 | BestEffort / Volatile / KeepLast1 |
+| /cboard/failsafe_status | FailsafeStatus | C 板遥控失控保护状态 | BestEffort / Volatile / KeepLast1 |
 
 ### ThicknessReading
 
@@ -35,15 +41,13 @@ XML launch 额外参数 `telemetry_enabled` 默认 false，控制是否启动数
 
 ONLINE 只表示仪器通信应答新鲜，不表示起降机构已到位或测量精度合格。
 
-### 处理后的测厚数据
+### C 板就绪与放行结果
 
-manager 默认开启，通过 `/measurement/thickness` 直接发布 `ThicknessReading`，不再增加只含单个字段的包装消息。它只发布标记有效、数值有限且接收时间不早于开启时刻的新读数，不按数值是否变化去重。数传拒绝来源时间在未来或超过 1000 ms 的数据。
+联机脚本默认启用 `cboard_enabled:=true`，映射 manager 的 `use_cboard_ready`。manager 订阅 `/cboard/thickness_control_status`，用板端微秒时间戳检查更新，用 `ready_since` 区分就绪周期，用 Orin 本地单调时间判断超时。默认 `cboard_ready_timeout_ms=300`。离开就绪或状态超时会关闭转发，重复状态不续期。同一周期的新的状态可以延长有效期。
 
-### 测厚启停入口
+通过筛选的读数必须标记有效、数值有限且接收时间不早于本周期开启时刻。同值新消息各发一次。数传拒绝未来或超过 1000 ms 的数据。撤销就绪后，已发布、排队或在途数据按各层时效处理。测厚管理没有远程启停 ROS 服务。
 
-`MeasurementManagerNode::on_measurement_ready(bool)` 是未来下位机状态订阅回调使用的 C++ 入口；当前不创建下位机订阅，也没有测厚启停服务。true 持续开启，false 停止新结果；重复 true 不刷新开启时间。manager 使用单线程 executor。
-
-已移除 MeasurementResult、MeasurementControl、会话/周期字段、`/measurement/control` 和 `/measurement/set_enabled`。取消后不会撤回已发布或排队的数据。安卓 COMMAND_LONG 仍返回 MAV_RESULT_UNSUPPORTED=3。
+四个遥控话题已具备 ROS 消息定义和监控订阅，实机出现以烧录后板端发布为准。当前 SBUS 驱动将 RSSI 填为 -1，表示未提供。数传的 `written_telemetry` 是本地写入的业务帧累计数，含测厚和状态报文。
 
 ## 摄像头与视频接口
 
@@ -61,23 +65,17 @@ image_yuv 为 encoding=yuv420、step=width、Y/U/V平面共width×height×3/2字
 | 启动参数 | 默认值 | 范围/含义 |
 |---|---|---|
 | source_mode | camera | camera / test，测试源必须显式启用 |
-| device_path | /dev/video0 | 容器内 /dev/ 开头设备路径 |
+| device_path | /dev/video-rgb | 容器内 /dev/ 开头设备路径 |
 | input_format | MJPEG | MJPEG / YUYV / H264，必须是设备支持模式 |
-| width / height | 1920 / 1080 | 偶数；16..4096 / 16..2160，设备须支持 |
-| capture_frame_rate | 60 | 1..120，摄像头须支持 |
-| frame_rate | 30 | 1..120，编码输出目标 |
+| width / height | 1280 / 720 | 偶数；16..4096 / 16..2160，设备须支持 |
+| capture_frame_rate | 15 | 1..120，摄像头须支持 |
+| frame_rate | 15 | 1..120，编码输出目标 |
 | keyframe_interval_frames | 10 | 1..600，编码帧数 |
 | bitrate_kbps | 6000 | 100..50000，H.264 目标码率，不是测得网络吞吐 |
 | rtsp_port | 8554 | 1024..65535 |
 
-上述常用参数由 XML 同时传给相关组件。高级参数在 video.yaml：frame_id=camera_optical_frame；采集 frame_timeout_ms=2000、reconnect_interval_ms=1000（均至少 100）；视频 stream_path=/live（只允许字母数字、/、_、-）、keyframe_interval_frames=10（1..600）、frame_timeout_ms=2000（至少 100）、max_frame_age_ms=150（至少 1）。所有参数为启动只读参数，改配置后重启。
+表中是 XML 直接启动和脚本回退档。自动选档与覆盖规则见[启动说明](../../activate/README.md)。高级参数在 video.yaml：frame_id=camera_optical_frame；采集 frame_timeout_ms=2000、reconnect_interval_ms=1000（均至少 100）；视频 stream_path=/live（只允许字母数字、/、_、-）、keyframe_interval_frames=10（1..600）、frame_timeout_ms=2000（至少 100）、max_frame_age_ms=150（至少 1）。所有参数为启动只读参数，改配置后重启。
 
 采集诊断含 state、captured_frames、reconnects、last_error；视频诊断含 state、received_frames、submitted_frames、encoded_frames、dropped_frames、client_count、last_error。client_count 是 RTSP 连接数，不能当作安卓成功解码数；encoded_frames 是 H.264 解析器输出帧数；dropped_frames 计入应用层覆盖/无客户端/过期丢弃，不包含 GStreamer 内部全部丢帧。计数是进程内累计值。
 
 视频状态 STOPPED / LISTENING / STREAMING / WAITING_FRAME / ERROR。LISTENING 仅表示 RTSP 已监听；STREAMING 表示近期有编码输出，不代表无线接收成功。启停服务返回 success 表示本地操作完成，不能作为远端画面验收。
-
-## 2026-10-23 视频正式模块更新
-
-已实现：CameraCaptureNode → `/camera/image_yuv`（紧凑I420）分流；VideoStreamerNode订阅I420直接编码；新增 `src/camera_driver/src/BgrConverterNode.cpp` 独立组件，按需向 `/camera/image_raw` 发布BGR图像。三个组件同进程运行，设备只打开一次。
-
-默认1080p采集60 FPS、编码30 FPS、6000 kbit/s、GOP 10。当前接口与参数以 [视频模块](../modules/视频模块.md) 和 [启动参数](../../activate/README.md) 为准。测试探针仍只在test目录；视觉算法、下位机机构闭环不在此次实现范围。

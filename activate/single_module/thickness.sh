@@ -9,11 +9,11 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
 用法（Orin宿主机或开发容器内均可）：
   bash activate/single_module/thickness.sh [thickness_device_path:=/dev/ttyACM0] [thickness_baud_rate:=115200]
     [telemetry_enabled:=true] [telemetry_device_path:=/dev/ttyTHS0]
-    [telemetry_baud_rate:=115200]
+    [telemetry_baud_rate:=115200] [cboard_enabled:=true|false] [cboard_ready_timeout_ms:=300]
 
 脚本自动识别环境：宿主机复用/启动开发容器，容器内直接运行XML launch。
 每收到有效测量帧打印一条读数；单位统一为 um。Ctrl+C退出。
-manager 默认开启结果发布；下位机状态回调仅预留，尚未订阅。
+默认收到 C 板就绪后才转发。独立测厚可传 cboard_enabled:=false。
 停止本次测厚使用 Ctrl+C；当前没有测厚启停服务。
 数传设备须已映射到容器，测厚读数按 um 上传。
 修改C++或消息后需先编译；脚本不会每次启动都重新编译。
@@ -25,7 +25,7 @@ launch_arguments=(telemetry_enabled:=true)
 for argument in "$@"; do
   case "${argument}" in
     thickness_device_path:=*|thickness_baud_rate:=*) launch_arguments+=("${argument#thickness_}") ;;
-    telemetry_*) launch_arguments+=("${argument}") ;;
+    telemetry_*|cboard_*) launch_arguments+=("${argument}") ;;
     *) echo "不支持的参数: ${argument}；使用 --help 查看用法。" >&2; exit 2 ;;
   esac
 done
@@ -36,6 +36,14 @@ for argument in "$@"; do
   case "${argument}" in
     device_path:=/*) ;;
     telemetry_device_path:=/*) ;;
+    cboard_ready_timeout_ms:=*)
+      if ! [[ ${argument#*=} =~ ^[1-9][0-9]{0,4}$ ]] ||
+         (( ${argument#*=} > 60000 )); then
+        echo 'cboard_ready_timeout_ms 必须介于 1 和 60000。' >&2
+        exit 2
+      fi
+      ;;
+    cboard_enabled:=true|cboard_enabled:=false) ;;
     telemetry_enabled:=true|telemetry_enabled:=false) ;;
     baud_rate:=9600|baud_rate:=19200|baud_rate:=38400|baud_rate:=57600|\
     baud_rate:=115200|baud_rate:=230400|baud_rate:=460800|baud_rate:=921600) ;;

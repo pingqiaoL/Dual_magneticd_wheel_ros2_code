@@ -2,12 +2,12 @@
 <launch>
   <arg name="config_file" default="$(find-pkg-share video_streamer_transmission)/config/video.yaml" />
   <arg name="source_mode" default="camera" />
-  <arg name="device_path" default="/dev/video0" />
+  <arg name="device_path" default="/dev/video-rgb" />
   <arg name="input_format" default="MJPEG" />
-  <arg name="width" default="1920" />
-  <arg name="height" default="1080" />
-  <arg name="frame_rate" default="30" />
-  <arg name="capture_frame_rate" default="60" />
+  <arg name="width" default="1280" />
+  <arg name="height" default="720" />
+  <arg name="frame_rate" default="15" />
+  <arg name="capture_frame_rate" default="15" />
   <arg name="keyframe_interval_frames" default="10" />
   <arg name="bitrate_kbps" default="6000" />
   <arg name="rtsp_port" default="8554" />

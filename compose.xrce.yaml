@@ -1,0 +1,19 @@
+name: robot_ros2_xrce
+
+services:
+  xrce_agent:
+    image: magnetic-wheel-ros2-dev:jazzy
+    pull_policy: never
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    group_add:
+      - "${XRCE_SERIAL_GID:-20}"
+    devices:
+      - "${XRCE_SERIAL_DEVICE:-/dev/ttyTHS1}:/dev/xrce"
+    volumes:
+      - ./build/xrce_agent/install:/agent/install:ro
+    entrypoint: ["/usr/local/bin/robot-entrypoint"]
+    environment:
+      LD_LIBRARY_PATH: /agent/install/lib
+    command: ["/agent/install/bin/MicroXRCEAgent", "serial", "--dev", "/dev/xrce", "-b", "115200", "-v", "4"]

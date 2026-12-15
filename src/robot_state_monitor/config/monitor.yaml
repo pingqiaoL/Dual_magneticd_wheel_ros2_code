@@ -1,0 +1,79 @@
+print_period_ms: 1000
+sources:
+  - name: C板测厚机构
+    topic: /cboard/thickness_control_status
+    type: robot_interfaces/msg/ThicknessControlStatus
+    qos: best_effort
+    stale_ms: 300
+    fields: [phase, sf_position, lift_status, lift_error, measurement_ready, ready_since]
+
+  - name: 遥控器 SBUS
+    topic: /cboard/input_rc
+    type: robot_interfaces/msg/InputRc
+    qos: best_effort
+    stale_ms: 500
+    fields: [channel_count, rc_lost, rc_failsafe, frame_lost, lost_frame_count,
+             total_frame_count, rssi, values.0, values.1, values.2, values.3]
+
+  - name: 遥控器摇杆
+    topic: /cboard/manual_control
+    type: robot_interfaces/msg/ManualControl
+    qos: best_effort
+    stale_ms: 500
+    fields: [valid, roll, pitch, yaw, throttle]
+
+  - name: 遥控器开关
+    topic: /cboard/manual_control_switches
+    type: robot_interfaces/msg/ManualControlSwitches
+    qos: best_effort
+    stale_ms: 500
+    fields: [valid, switch_count, positions]
+
+  - name: 遥控失控保护
+    topic: /cboard/failsafe_status
+    type: robot_interfaces/msg/FailsafeStatus
+    qos: best_effort
+    stale_ms: 500
+    fields: [active]
+
+  - name: 测厚仪
+    topic: /thickness/status
+    type: robot_interfaces/msg/ThicknessStatus
+    stale_ms: 3000
+    fields: [port_open, communication_ready, valid_frames, crc_errors, io_errors]
+
+  - name: 测厚原始读数
+    topic: /thickness/reading
+    type: robot_interfaces/msg/ThicknessReading
+    stale_ms: 2500
+    zero_fields: [value]
+    fields: [sequence, value, unit, finite]
+
+  - name: 最近放行的测厚读数
+    topic: /measurement/thickness
+    type: robot_interfaces/msg/ThicknessReading
+    stale_ms: 2500
+    zero_fields: [value]
+    fields: [sequence, value, unit]
+
+  - name: MK32数传
+    topic: /telemetry/status
+    type: diagnostic_msgs/msg/DiagnosticArray
+    stale_ms: 3000
+    diagnostic_name: telemetry_bridge
+    fields: [message, values.port_open, values.peer_state, values.written_telemetry,
+             values.discarded_telemetry, values.queued_frames, values.io_errors]
+
+  - name: RTSP图传
+    topic: /video/status
+    type: diagnostic_msgs/msg/DiagnosticArray
+    stale_ms: 3000
+    diagnostic_name: video_stream
+    fields: [message, values.client_count, values.encoded_frames, values.dropped_frames]
+
+  - name: 执行器解锁
+    topic: /cboard/actuator_armed
+    type: robot_interfaces/msg/ActuatorArmed
+    qos: best_effort
+    stale_ms: 500
+    fields: [armed, valid, lockdown]

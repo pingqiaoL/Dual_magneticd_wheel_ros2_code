@@ -1,0 +1,27 @@
+name: robot_ros2_runtime
+
+services:
+  runtime:
+    image: magnetic-wheel-ros2-dev:jazzy
+    pull_policy: never
+    container_name: robot_ros2_runtime
+    network_mode: host
+    init: true
+    stop_grace_period: 30s
+    group_add: ["20"]  # dialout
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+      - /dev/ttyTHS0:/dev/ttyTHS0
+    volumes:
+      - .:/workspace
+    environment:
+      TZ: Asia/Shanghai
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-42}"
+      ROS_AUTOMATIC_DISCOVERY_RANGE: "${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    command: ["bash", "/workspace/activate/single_module/thickness.sh"]

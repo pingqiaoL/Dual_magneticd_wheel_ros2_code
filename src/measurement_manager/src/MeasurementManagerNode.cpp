@@ -3,18 +3,39 @@
 #include <cinttypes>
 #include <cmath>
 #include <exception>
+#include <stdexcept>
+
+using namespace std::chrono_literals;
 
 MeasurementManagerNode::MeasurementManagerNode() : Node("measurement_manager_node")
 {
     _processed_data_publisher = create_publisher<robot_interfaces::msg::ThicknessReading>(
         "/measurement/thickness", rclcpp::QoS(64).reliable().durability_volatile());
-    // 当前默认开启。下位机状态话题尚未接入，后续回调调用同一个启停入口。
-    on_measurement_ready(true); // 后续改为订阅 robot_control 节点信息来启用。
+    _use_cboard_ready = declare_parameter<bool>("use_cboard_ready", false);
+    if (_use_cboard_ready)
+    {
+        const auto ready_timeout_ms = declare_parameter<int64_t>("cboard_ready_timeout_ms", 300);
+        if (ready_timeout_ms <= 0 || ready_timeout_ms > 60000)
+        {
+            throw std::invalid_argument("cboard_ready_timeout_ms must be in [1, 60000]");
+        }
+        _ready_timeout = std::chrono::milliseconds(ready_timeout_ms);
+        _ready_subscription = create_subscription<robot_interfaces::msg::ThicknessControlStatus>(
+            "/cboard/thickness_control_status", rclcpp::QoS(1).best_effort().durability_volatile(),
+            [this](const robot_interfaces::msg::ThicknessControlStatus &message)
+            { on_cboard_status(message); });
+        _ready_timer = create_wall_timer(25ms, [this] { expire_ready(); });
+    }
+    else
+    {
+        on_measurement_ready(true);
+    }
     _thick_data_subscription = create_subscription<robot_interfaces::msg::ThicknessReading>(
         "/thickness/reading", rclcpp::QoS(64).reliable().durability_volatile(),
         [this](const robot_interfaces::msg::ThicknessReading &thick_data)
         { update_data(thick_data); });
-    RCLCPP_INFO(get_logger(), "测厚管理节点已启动，默认发布有效新读数；下位机状态订阅未启用。");
+    RCLCPP_INFO(get_logger(), "测厚管理模式: %s",
+                _use_cboard_ready ? "等待 C 板就绪" : "独立测厚");
 }
 // 测量状态判断。
 void MeasurementManagerNode::on_measurement_ready(bool is_ready)
@@ -26,9 +47,48 @@ void MeasurementManagerNode::on_measurement_ready(bool is_ready)
     }
     _is_measurement_enabled = is_ready;
 }
+void MeasurementManagerNode::on_cboard_status(
+    const robot_interfaces::msg::ThicknessControlStatus &message)
+{
+    expire_ready();
+    if (message.timestamp == 0 || message.timestamp == _last_board_timestamp)
+    {
+        return;
+    }
+    // MCU 重启时先关闸，等下一个时间递增的状态再恢复。
+    if (message.timestamp < _last_board_timestamp)
+    {
+        _last_board_timestamp = message.timestamp;
+        _ready_since = 0;
+        on_measurement_ready(false);
+        return;
+    }
+
+    _last_board_timestamp = message.timestamp;
+    _ready_deadline = std::chrono::steady_clock::now() + _ready_timeout;
+    const bool is_ready = message.measurement_ready && message.ready_since != 0 &&
+                          message.ready_since <= message.timestamp;
+    if (!is_ready || message.ready_since != _ready_since)
+    {
+        on_measurement_ready(false);
+    }
+    _ready_since = is_ready ? message.ready_since : 0;
+    on_measurement_ready(is_ready);
+}
+
+void MeasurementManagerNode::expire_ready()
+{
+    if (_use_cboard_ready && std::chrono::steady_clock::now() >= _ready_deadline)
+    {
+        _ready_since = 0;
+        on_measurement_ready(false);
+    }
+}
+
 // 处理测厚数据。
 void MeasurementManagerNode::update_data(const robot_interfaces::msg::ThicknessReading &thick_data)
 {
+    expire_ready();
     if (!_is_measurement_enabled || !thick_data.finite || !std::isfinite(thick_data.value) ||
         rclcpp::Time(thick_data.received_at) < _enabled_at)
     {

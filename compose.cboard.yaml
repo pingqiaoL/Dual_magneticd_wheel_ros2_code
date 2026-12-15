@@ -1,0 +1,5 @@
+# 串口 0 已在 Orin 宿主机启用后，和 compose.yaml 一起加载。
+services:
+  dev:
+    devices:
+      - /dev/ttyTHS1:/dev/ttyTHS1

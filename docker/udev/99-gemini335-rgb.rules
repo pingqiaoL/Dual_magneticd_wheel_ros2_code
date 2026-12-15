@@ -1,0 +1,4 @@
+SUBSYSTEM=="video4linux", KERNEL=="video[0-9]*", \
+  ENV{ID_VENDOR_ID}=="2bc5", ENV{ID_MODEL_ID}=="0800", \
+  ENV{ID_USB_INTERFACE_NUM}=="04", ATTR{index}=="0", \
+  SYMLINK+="gemini335-rgb"

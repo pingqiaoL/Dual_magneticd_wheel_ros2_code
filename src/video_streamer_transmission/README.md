@@ -2,7 +2,7 @@
 
 VideoStreamerNode 订阅 `/camera/image_yuv`，检查 I420 布局与帧年龄后提交最新帧槽。工作线程按30 FPS取最新帧，x264编码并提供共享RTSP服务。输入不经BGR转换，不重复发送旧帧。
 
-默认1920×1080、30 FPS、6000 kbit/s、GOP 10、baseline、zerolatency、ultrafast、无B帧、2个切片线程；采集默认60 FPS。appsrc和编码前队列各保留1帧。`max_frame_age_ms=150`不等于端到端延迟上限。
+视频启动档位和码率见[启动说明](../../activate/README.md)。H.264 编码使用低延迟设置，appsrc 和编码前队列各保留一帧。
 
 ```bash
 bash /workspace/activate/single_module/camera.sh

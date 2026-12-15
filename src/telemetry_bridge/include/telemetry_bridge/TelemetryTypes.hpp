@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,7 @@ struct TelemetryStatus
     std::uint64_t discarded_telemetry{0};
     std::uint64_t io_errors{0};
     std::string last_error;
+    std::optional<robot_common::clock::SteadyClock::time_point> last_peer_frame;
 };
 
 } // namespace telemetry_bridge
