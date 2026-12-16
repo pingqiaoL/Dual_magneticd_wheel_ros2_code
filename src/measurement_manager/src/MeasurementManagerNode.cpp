@@ -11,6 +11,14 @@ MeasurementManagerNode::MeasurementManagerNode() : Node("measurement_manager_nod
 {
     _processed_data_publisher = create_publisher<robot_interfaces::msg::ThicknessReading>(
         "/measurement/thickness", rclcpp::QoS(64).reliable().durability_volatile());
+    _gate_publisher =
+        create_publisher<robot_interfaces::msg::MeasurementReady>("/measurement/ready", 1);
+    _gate_timer = create_wall_timer(100ms,
+                                    [this]
+                                    {
+                                        expire_ready();
+                                        publish_ready();
+                                    });
     _use_cboard_ready = declare_parameter<bool>("use_cboard_ready", false);
     if (_use_cboard_ready)
     {
@@ -34,8 +42,7 @@ MeasurementManagerNode::MeasurementManagerNode() : Node("measurement_manager_nod
         "/thickness/reading", rclcpp::QoS(64).reliable().durability_volatile(),
         [this](const robot_interfaces::msg::ThicknessReading &thick_data)
         { update_data(thick_data); });
-    RCLCPP_INFO(get_logger(), "测厚管理模式: %s",
-                _use_cboard_ready ? "等待 C 板就绪" : "独立测厚");
+    RCLCPP_INFO(get_logger(), "测厚管理模式: %s", _use_cboard_ready ? "等待 C 板就绪" : "独立测厚");
 }
 // 测量状态判断。
 void MeasurementManagerNode::on_measurement_ready(bool is_ready)
@@ -45,8 +52,33 @@ void MeasurementManagerNode::on_measurement_ready(bool is_ready)
         // 重复的就绪状态不刷新时间，避免持续状态上报阻止正常测量发布。
         _enabled_at = now();
     }
-    _is_measurement_enabled = is_ready;
+    if (_is_measurement_enabled != is_ready)
+    {
+        _is_measurement_enabled = is_ready;
+        publish_ready();
+    }
 }
+// 发布实际放行结果。有效期不超过 C 板截止时间，管理节点停止时也能自动过期。
+void MeasurementManagerNode::publish_ready()
+{
+    robot_interfaces::msg::MeasurementReady gate;
+    if (_is_measurement_enabled)
+    {
+        auto deadline = std::chrono::steady_clock::now() + 300ms;
+        if (_use_cboard_ready && _ready_deadline < deadline)
+        {
+            deadline = _ready_deadline;
+        }
+        gate.ready = true;
+        gate.epoch =
+            _use_cboard_ready ? _ready_since : static_cast<uint64_t>(_enabled_at.nanoseconds());
+        gate.expires_at_monotonic_ns =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch())
+                .count();
+    }
+    _gate_publisher->publish(gate);
+}
+
 void MeasurementManagerNode::on_cboard_status(
     const robot_interfaces::msg::ThicknessControlStatus &message)
 {

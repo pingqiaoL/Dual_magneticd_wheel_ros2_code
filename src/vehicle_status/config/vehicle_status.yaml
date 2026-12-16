@@ -1,0 +1,14 @@
+vehicle_status_node:
+  ros__parameters:
+    publish_rate_hz: 10
+    startup_timeout_ms: 5000
+    cboard_timeout_ms: 800
+    rc_timeout_ms: 500
+    armed_timeout_ms: 500
+    failsafe_timeout_ms: 500
+    motor_feedback_timeout_ms: 500
+    camera_timeout_ms: 3000
+    thickness_timeout_ms: 3000
+    motor_enable_timeout_ms: 1000
+    motor_disable_timeout_ms: 1000
+    recovery_stable_ms: 300

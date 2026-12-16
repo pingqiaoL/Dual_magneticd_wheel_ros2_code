@@ -15,6 +15,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/FailsafeStatus.msg"
   "msg/ThicknessStatus.msg"
   "msg/ActuatorArmed.msg"
+  "msg/VehicleStatus.msg"
+  "msg/MotorFeedback.msg"
+  "msg/XrceStatus.msg"
   DEPENDENCIES builtin_interfaces
 )
 

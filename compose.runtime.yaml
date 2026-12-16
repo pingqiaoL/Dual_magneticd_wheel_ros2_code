@@ -10,9 +10,11 @@ services:
     stop_grace_period: 30s
     group_add: ["20"]  # dialout
     devices:
-      - /dev/ttyACM0:/dev/ttyACM0
       - /dev/ttyTHS0:/dev/ttyTHS0
+    device_cgroup_rules:
+      - "c 166:* rw"
     volumes:
+      - /dev:/dev/host:ro
       - .:/workspace
     environment:
       TZ: Asia/Shanghai
@@ -24,4 +26,4 @@ services:
       options:
         max-size: 10m
         max-file: "3"
-    command: ["bash", "/workspace/activate/single_module/thickness.sh"]
+    command: ["bash", "/workspace/activate/internal/runtime.sh"]

@@ -3,7 +3,6 @@ Description=Magnetic wheel robot video
 Requires=docker.service
 After=docker.service
 PartOf=docker.service
-ConditionPathExists=/dev/gemini335-rgb
 
 [Service]
 Type=exec
@@ -11,6 +10,9 @@ User=nvidia
 WorkingDirectory=/home/nvidia/robot_ros2
 Environment=COMPOSE_MENU=false
 ExecStart=/usr/bin/docker compose -f compose.video.yaml up --no-build --force-recreate --exit-code-from video video
-Restart=on-failure
+Restart=always
 RestartSec=5s
 TimeoutStopSec=45s
+
+[Install]
+WantedBy=multi-user.target

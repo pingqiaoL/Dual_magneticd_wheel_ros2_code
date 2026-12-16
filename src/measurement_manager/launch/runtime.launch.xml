@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="thickness_device_path" default="/dev/host/ttyACM0"/>
+  <arg name="telemetry_device_path" default="/dev/ttyTHS0"/>
+  <node pkg="vehicle_status" exec="vehicle_status_node" output="screen">
+    <param from="$(find-pkg-share vehicle_status)/config/vehicle_status.yaml"/>
+  </node>
+  <include file="$(find-pkg-share measurement_manager)/launch/thickness.launch.xml">
+    <arg name="device_path" value="$(var thickness_device_path)"/>
+    <arg name="telemetry_device_path" value="$(var telemetry_device_path)"/>
+    <arg name="telemetry_enabled" value="true"/>
+    <arg name="cboard_enabled" value="true"/>
+  </include>
+</launch>

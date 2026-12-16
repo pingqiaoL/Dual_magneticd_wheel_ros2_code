@@ -9,6 +9,7 @@
   <depend>rclcpp</depend>
   <depend>robot_interfaces</depend>
   <depend>robot_common</depend>
+  <exec_depend>vehicle_status</exec_depend>
   <exec_depend>telemetry_bridge</exec_depend>
   <exec_depend>thickness_usb_driver</exec_depend>
   <exec_depend>launch</exec_depend>

@@ -34,11 +34,11 @@ for argument in "$@"; do
 done
 
 # ENUM_FRAMEINTERVALS 只查询设备当前 USB 模式支持的帧率。
-# Docker 启动时会按当前 /dev/gemini335-rgb 重新映射设备。
+# 正式容器使用动态设备目录，开发容器保留原路径。
 if [[ ${default_capture_profile} == true ]]; then
   probe_device=/dev/gemini335-rgb
   if [[ -f /.dockerenv || -f /run/.containerenv ]]; then
-    probe_device=/dev/video-rgb
+    probe_device=${ROBOT_VIDEO_DEVICE:-/dev/video-rgb}
   fi
   if LC_ALL=C v4l2-ctl --device "${probe_device}" --list-formats-ext 2>/dev/null |
     awk '
@@ -51,6 +51,11 @@ if [[ ${default_capture_profile} == true ]]; then
     set -- capture_frame_rate:=30 frame_rate:=30 bitrate_kbps:=4000 keyframe_interval_frames:=15 "$@"
     echo '视频自动选择 MJPEG 1280x720@30，H.264 默认 4000 kbit/s、GOP 15。'
   fi
+fi
+
+if [[ -n ${ROBOT_VIDEO_DEVICE:-} ]]; then
+  # 用户显式传入的 device_path 排在后面，仍可覆盖默认设备。
+  set -- "device_path:=${ROBOT_VIDEO_DEVICE}" "$@"
 fi
 
 mkdir -p log

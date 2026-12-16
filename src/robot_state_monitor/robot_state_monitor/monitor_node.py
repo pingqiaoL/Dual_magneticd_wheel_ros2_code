@@ -70,6 +70,41 @@ def get_field(sample, path):
     return sample
 
 
+def format_motors(fields):
+    """只显示有效槽位的实时量，离线后数组里可能还有旧值。"""
+    labels = ("M0", "M1", "S0", "S1")
+    arrays = ("motor_id", "feedback_id", "protocol", "configured", "online", "enabled", "timestamp_sample",
+              "position", "velocity", "torque", "mos_temperature", "coil_temperature", "error")
+    if any(
+        not hasattr(fields.get(key), "__len__") or len(fields[key]) != len(labels)
+        for key in arrays
+    ):
+        return ["    电机槽位或字段不完整，请核对消息版本和配置"]
+    slots = [i for i, active in enumerate(fields["configured"]) if active]
+    count = len(slots)
+    if fields.get("count") != count:
+        return ["    已配置电机数与 configured 不一致，请核对消息版本和配置"]
+    online = sum(bool(fields["online"][i]) for i in slots)
+    enabled = sum(bool(fields["online"][i] and fields["enabled"][i]) for i in slots)
+    lines = [f"    已配置 {count}/{len(labels)}  在线 {online}/{count}  已使能 {enabled}/{count}"]
+    for i in slots:
+        name = labels[i]
+        prefix = f"    {name}  ID={fields['motor_id'][i]} FBID={fields['feedback_id'][i]}"
+        if not fields["timestamp_sample"][i]:
+            lines.append(f"{prefix}  暂无样本")
+        elif not fields["online"][i]:
+            lines.append(f"{prefix}  离线")
+        else:
+            state = "已使能" if fields["enabled"][i] else "未确认使能"
+            lines.append(
+                f"{prefix}  在线  {state}  位置={fields['position'][i]:.3f} rad"
+                f"  速度={fields['velocity'][i]:.3f} rad/s  转矩={fields['torque'][i]:.3f} N·m"
+                f"  MOS={fields['mos_temperature'][i]:.1f} °C"
+                f"  线圈={fields['coil_temperature'][i]:.1f} °C  状态码={fields['error'][i]}"
+            )
+    return lines
+
+
 class RobotStateMonitor(Node):
     def __init__(self):
         super().__init__("robot_state_monitor")
@@ -129,6 +164,30 @@ class RobotStateMonitor(Node):
             stale_ms = source.get("stale_ms")
             is_stale = stale_ms is not None and age_ms >= stale_ms
             status = "超时" if is_stale else "最近值"
+            display = source.get("format")
+            if display in ("motor_feedback", "xrce_status", "vehicle_status") and is_stale:
+                lines.append(f"  {name} [超时 {age_ms} ms]  状态未知")
+                continue
+            if display == "vehicle_status":
+                states = ("初始化中", "需先锁定", "待机未就绪", "待机就绪", "正在检查电机",
+                          "运行就绪", "异常", "失控保护", "禁止输出", "下位机失联")
+                code = fields["state"]
+                state = states[code] if 0 <= code < len(states) else "未知"
+                lock = ("已解锁" if fields["armed"] else "已锁定") if fields["arm_state_known"] else "锁态未知"
+                lines.append(f"  {name} [{age_ms} ms]  {state}  {lock}  " + "  ".join(
+                    f"{k}={v}" for k, v in fields.items() if k not in ("state", "arm_state_known", "armed")))
+                continue
+            if display == "motor_feedback":
+                lines.append(f"  {name} [最近值 {age_ms} ms]")
+                lines.extend(format_motors(fields))
+                continue
+            if display == "xrce_status":
+                state = "已连接" if fields.get("connected") else "未连接"
+                lines.append(
+                    f"  {name} [{age_ms} ms]  {state}  会话次数={fields.get('session_count')}"
+                    f"  连续心跳失败={fields.get('missed_pings')}"
+                )
+                continue
             values = []
             for key, value in fields.items():
                 if key in zero_fields:

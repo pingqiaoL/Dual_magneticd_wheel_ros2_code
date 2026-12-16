@@ -9,11 +9,13 @@ services:
     init: true
     stop_grace_period: 30s
     group_add: ["44"]  # video
-    devices:
-      - /dev/gemini335-rgb:/dev/video-rgb
+    device_cgroup_rules:
+      - "c 81:* rw"
     volumes:
+      - /dev:/dev/host:ro
       - .:/workspace
     environment:
+      ROBOT_VIDEO_DEVICE: /dev/host/gemini335-rgb
       TZ: Asia/Shanghai
       ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-42}"
       ROS_AUTOMATIC_DISCOVERY_RANGE: "${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"

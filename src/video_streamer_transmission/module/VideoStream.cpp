@@ -5,6 +5,9 @@
 #include <gst/rtsp-server/rtsp-server.h>
 #include <gst/video/video.h>
 
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+
 #include <atomic>
 #include <algorithm>
 #include <chrono>
@@ -95,6 +98,45 @@ void configure_media(GstRTSPMediaFactory *, GstRTSPMedia *media, gpointer data)
     gst_object_unref(element);
 }
 
+// MK32 UDP 直解每 10 秒发 GET_PARAMETER，兼容使用较长保活周期的播放器。
+constexpr guint SESSION_TIMEOUT_S = 60;
+constexpr auto CLEANUP_INTERVAL = std::chrono::seconds(1);
+
+void configure_session(GstRTSPClient *, GstRTSPSession *session, gpointer)
+{
+    gst_rtsp_session_set_timeout(session, SESSION_TIMEOUT_S);
+}
+
+void configure_client(GstRTSPClient *client)
+{
+    // 最后一个会话过期后同时关闭控制连接，正常请求和 RTCP 续期由 GStreamer 处理。
+    g_object_set(client, "post-session-timeout", 0, nullptr);
+    g_signal_connect(client, "new-session", G_CALLBACK(configure_session), nullptr);
+    GstRTSPConnection *connection = gst_rtsp_client_get_connection(client);
+    GSocket *socket = connection ? gst_rtsp_connection_get_read_socket(connection) : nullptr;
+    if (!socket)
+    {
+        g_warning("RTSP control socket unavailable for keepalive");
+        return;
+    }
+
+    // 仅影响本连接。空闲连接探测断网，TCP 交织传输还需限制未确认数据等待时间。
+    g_socket_set_keepalive(socket, TRUE);
+    const auto set_option = [socket](int option, int value)
+    {
+        GError *error = nullptr;
+        if (!g_socket_set_option(socket, IPPROTO_TCP, option, value, &error))
+        {
+            g_warning("RTSP socket option %d: %s", option, error->message);
+            g_error_free(error);
+        }
+    };
+    set_option(TCP_KEEPIDLE, 10);
+    set_option(TCP_KEEPINTVL, 3);
+    set_option(TCP_KEEPCNT, 3);
+    set_option(TCP_USER_TIMEOUT, 20000);
+}
+
 void client_closed(GstRTSPClient *, gpointer data)
 {
     const auto state = *static_cast<StateOwner *>(data);
@@ -110,6 +152,7 @@ void client_connected(GstRTSPServer *, GstRTSPClient *client, gpointer data)
         std::lock_guard<std::mutex> guard(state->mutex);
         ++state->status.client_count;
     }
+    configure_client(client);
     g_signal_connect_data(client, "closed", G_CALLBACK(client_closed), new StateOwner(state),
                           delete_state, GConnectFlags(0));
 }
@@ -141,6 +184,7 @@ struct VideoStream::Implementation
         gst_rtsp_media_factory_set_launch(factory,
                                           VideoPipeline::build_description(config).c_str());
         gst_rtsp_media_factory_set_shared(factory, true);
+        gst_rtsp_media_factory_set_stop_on_disconnect(factory, TRUE);
         gst_rtsp_media_factory_set_suspend_mode(factory, GST_RTSP_SUSPEND_MODE_NONE);
         g_signal_connect_data(factory, "media-configure", G_CALLBACK(configure_media),
                               new StateOwner(state), delete_state, GConnectFlags(0));
@@ -164,14 +208,25 @@ struct VideoStream::Implementation
         wake.notify_all();
         if (listener)
             g_source_attach(listener, context);
+        GstRTSPSessionPool *pool = gst_rtsp_server_get_session_pool(server);
         auto next_frame_at = SteadyClock::now();
+        auto next_cleanup_at = next_frame_at + CLEANUP_INTERVAL;
         while (running && listener)
         {
             for (int iteration = 0; iteration < 16 && g_main_context_pending(context); ++iteration)
             {
                 g_main_context_iteration(context, false);
             }
-            if (SteadyClock::now() >= next_frame_at)
+            // 无输入帧时也回收过期会话；回调可能取锁，不持有帧队列锁或状态锁。
+            const auto now = SteadyClock::now();
+            if (now >= next_cleanup_at)
+            {
+                const guint removed = gst_rtsp_session_pool_cleanup(pool);
+                if (removed)
+                    g_message("RTSP expired sessions removed: %u", removed);
+                next_cleanup_at = now + CLEANUP_INTERVAL;
+            }
+            if (now >= next_frame_at)
             {
                 std::optional<VideoFrame> frame;
                 SteadyClock::time_point received_at;
@@ -207,7 +262,6 @@ struct VideoStream::Implementation
             g_object_unref(item->data);
         }
         g_list_free(clients);
-        GstRTSPSessionPool *pool = gst_rtsp_server_get_session_pool(server);
         gst_rtsp_session_pool_filter(
             pool, [](GstRTSPSessionPool *, GstRTSPSession *, gpointer)
             { return GST_RTSP_FILTER_REMOVE; }, nullptr);

@@ -76,4 +76,30 @@ sources:
     type: robot_interfaces/msg/ActuatorArmed
     qos: best_effort
     stale_ms: 500
-    fields: [armed, valid, lockdown]
+    fields: [armed, valid, lockdown, waiting_for_off, armed_since]
+
+  - name: C板 XRCE 会话
+    topic: /cboard/xrce_status
+    type: robot_interfaces/msg/XrceStatus
+    qos: best_effort
+    stale_ms: 800
+    format: xrce_status
+    fields: [connected, session_count, missed_pings]
+
+  - name: CAN 电机反馈
+    topic: /cboard/motor_feedback
+    type: robot_interfaces/msg/MotorFeedback
+    qos: best_effort
+    stale_ms: 500
+    format: motor_feedback
+    fields: [count, motor_id, feedback_id, protocol, configured, online, enabled, timestamp_sample,
+             position, velocity, torque, mos_temperature, coil_temperature, error]
+
+  - name: 整车状态
+    topic: /vehicle/status
+    type: robot_interfaces/msg/VehicleStatus
+    stale_ms: 500
+    format: vehicle_status
+    fields: [state, arm_state_known, armed, chassis_healthy, standby_ready, vehicle_ready,
+             motor_count, motor_online_count, motor_enabled_count, motor_offline_mask,
+             motor_disabled_mask, motor_fault_mask, fault_flags]

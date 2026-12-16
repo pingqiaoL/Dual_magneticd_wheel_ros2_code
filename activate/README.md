@@ -72,28 +72,30 @@ bash /workspace/activate/single_module/thickness.sh telemetry_enabled:=false cbo
 
 ## 开机自启动
 
-- `robot-ros2.service` 通过 `autostart.sh` 启动测厚与 MK32 数传容器 `robot_ros2_runtime`。C 板状态仍由独立的 XRCE Agent 提供。
-- `robot-video.path` 开机监听宿主机的 `/dev/gemini335-rgb`。摄像头就绪时触发 `robot-video.service`，后者用 `compose.video.yaml` 启动独立图传容器。没有摄像头时，监视单元等待设备出现，测厚照常启动。
+- `robot-ros2.service` 经 `autostart.sh` 启动 `robot_ros2_runtime`。正式入口 `runtime.launch.xml` 加载整车状态、测厚采集、测厚管理和 MK32 数传。板载数传口 `/dev/ttyTHS0` 必须存在。若其他运行容器已映射该串口，入口会等待释放，检查间隔 3 秒。USB 测厚仪可以缺席。
+- `robot-video.service` 直接随系统启动，独立运行视频容器。新部署不启用旧的 `robot-video.path`。相机缺席时驱动重连，启动时不能枚举设备则沿用 720p15 默认配置。
+- 宿主机 `/dev` 只读挂载到容器 `/dev/host`，分别允许读写 CDC ACM（166）或 V4L2（81）字符设备。正式入口使用 `/dev/host/ttyACM0`、`/dev/host/gemini335-rgb`。读写授权覆盖对应主设备号下的所有次设备。未配置测厚仪固定别名，枚举到其他编号时需另行处理。
+- XRCE Agent 保持独立，继续使用 `/dev/ttyTHS1`。测厚放行仍检查 C 板就绪。终端监测按需启动。
 
-首次部署或更新服务时，在 **Orin 宿主机**执行：
+首次部署前在 Jazzy 工作区重新构建 `measurement_manager` 及其依赖。在 Orin 宿主机执行以下命令。若正式业务服务已在运行且只更新视频配置，仅执行最后一行。视频服务会短暂重启。
 
 ```bash
 cd /home/nvidia/robot_ros2
-sudo install -m 0644 activate/robot-ros2.service activate/robot-video.service activate/robot-video.path /etc/systemd/system/
+sudo install -m 0644 activate/robot-ros2.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now robot-ros2.service robot-video.path
+sudo systemctl enable --now robot-ros2.service
+bash activate/install_video_service.sh
 ```
 
-查看本次启动状态和日志：
+查看本次启动状态和日志
 
 ```bash
-systemctl status robot-ros2.service robot-video.path robot-video.service --no-pager
-journalctl -b -u robot-ros2.service -u robot-video.service
+systemctl status robot-ros2.service robot-video.service --no-pager
+docker ps
+journalctl -b -u robot-ros2.service -u robot-video.service -n 40
 ```
 
-手动联调测厚前用 `sudo systemctl stop robot-ros2.service` 释放测厚和数传串口。手动联调图传前用 `sudo systemctl stop robot-video.path robot-video.service` 释放摄像头。恢复图传自动触发时，执行 `sudo systemctl start robot-video.path`。
-
-正常运行时，摄像头持续采集，客户端连接后才编码。C 板就绪信号有效时，测厚数据才转发给 MK32。
+若日志显示等待串口，先检查占用容器的联调任务。手动联调测厚前用 `sudo systemctl stop robot-ros2.service` 释放串口。手动联调图传前用 `sudo systemctl stop robot-video.service` 释放摄像头。联调结束后启动对应服务。禁止重复运行占用同一串口的数传节点。
 
 ## 退出与重复启动
 
